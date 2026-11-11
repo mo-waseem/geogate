@@ -2,11 +2,11 @@ import AppKit
 import ServiceManagement
 import SwiftUI
 
-// Paths shared with Resources/domainguard.sh (the root service does the actual blocking).
-let serviceDir = "/Library/Application Support/DomainGuard"
+// Paths shared with Resources/geogate.sh (the root service does the actual blocking).
+let serviceDir = "/Library/Application Support/GeoGate"
 let rulesPath = serviceDir + "/rules.txt"
 let statusPath = serviceDir + "/status.txt"
-let plistPath = "/Library/LaunchDaemons/com.domainguard.service.plist"
+let plistPath = "/Library/LaunchDaemons/com.geogate.service.plist"
 
 struct Rule: Identifiable {
     let id = UUID()
@@ -186,8 +186,8 @@ final class Model: ObservableObject {
 
     /// Runs the bundled service script as root. macOS asks for an admin password.
     func runAsAdmin(_ args: [String]) {
-        guard let script = Bundle.main.path(forResource: "domainguard", ofType: "sh") else {
-            error = "domainguard.sh is missing from the app."
+        guard let script = Bundle.main.path(forResource: "geogate", ofType: "sh") else {
+            error = "geogate.sh is missing from the app."
             return
         }
         func quoted(_ s: String) -> String {
@@ -239,7 +239,7 @@ struct ContentView: View {
                     .help("Check every domain now")
                     .disabled(!model.installed || model.rules.isEmpty)
                 Button { openWindow(id: "info") } label: { Label("How It Works", systemImage: "info.circle") }
-                    .help("How Domain Guard works")
+                    .help("How GeoGate works")
             }
         }
         .sheet(item: $editing) { draft in RuleSheet(draft: draft) }
@@ -375,7 +375,7 @@ struct Onboarding: View {
                 .foregroundStyle(Color.accentColor)
             VStack(spacing: 6) {
                 Text("Open Domains Only From the Right Country").font(.title2).bold()
-                Text("Domain Guard blocks a domain and all its subdomains unless your internet connection comes from a country you choose.")
+                Text("GeoGate blocks a domain and all its subdomains unless your internet connection comes from a country you choose.")
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: 420)
@@ -537,7 +537,7 @@ struct SettingsView: View {
             } header: {
                 Text("General")
             } footer: {
-                Text("Blocking works even when the app is closed. This adds the menu bar icon at login. Quit only closes the window; the icon stays until you choose Quit Domain Guard Completely from it.")
+                Text("Blocking works even when the app is closed. This adds the menu bar icon at login. Quit only closes the window; the icon stays until you choose Quit GeoGate Completely from it.")
                     .foregroundStyle(.secondary)
             }
 
@@ -566,7 +566,7 @@ struct SettingsView: View {
         .frame(width: 480)
         .fixedSize(horizontal: false, vertical: true)
         .onAppear { loginStatus = SMAppService.mainApp.status }
-        .confirmationDialog("Uninstall Domain Guard’s service?", isPresented: $confirmUninstall) {
+        .confirmationDialog("Uninstall GeoGate’s service?", isPresented: $confirmUninstall) {
             Button("Uninstall", role: .destructive) { model.uninstallService() }
         } message: {
             Text("All domains will open from any country. Your rules are deleted.")
@@ -601,7 +601,7 @@ struct InfoView: View {
         ("gearshape.2", "The Service",
          "Installing needs your Mac password once. The service keeps working when the app is closed and after a restart. Manage it in Settings (⌘,)."),
         ("menubar.rectangle", "Menu Bar Icon",
-         "The shield in the menu bar is red when a domain is blocked, blue when every domain is allowed, and gray when the service is not running (or there are no rules). Click it for the status. Quit only closes the window; use Quit Domain Guard Completely in the menu bar to remove the icon. Blocking keeps working either way."),
+         "The shield in the menu bar is red when a domain is blocked, blue when every domain is allowed, and gray when the service is not running (or there are no rules). Click it for the status. Quit only closes the window; use Quit GeoGate Completely in the menu bar to remove the icon. Blocking keeps working either way."),
         ("lightbulb", "Good to Know",
          "• Use the ExpressVPN Mac app, not a browser extension or proxy: the service checks the Mac’s connection.\n• If a browser uses its own DNS (Secure DNS), it can skip the block. Turn that off.\n• Pages already open may keep working until you reload them.\n• Anyone with an admin password can turn it off."),
     ]
@@ -645,9 +645,9 @@ extension Model {
 func menuBarIcon(_ state: IconState) -> NSImage {
     let size = NSImage.SymbolConfiguration(pointSize: 15, weight: .regular)
     let (symbol, color, label): (String, NSColor?, String) = switch state {
-    case .off: ("lock.shield", nil, "Domain Guard: not running")
-    case .allowed: ("checkmark.shield.fill", appBlue, "Domain Guard: allowed")
-    case .blocked: ("lock.shield.fill", .systemRed, "Domain Guard: blocked")
+    case .off: ("lock.shield", nil, "GeoGate: not running")
+    case .allowed: ("checkmark.shield.fill", appBlue, "GeoGate: allowed")
+    case .blocked: ("lock.shield.fill", .systemRed, "GeoGate: blocked")
     }
     let config = color.map { size.applying(.init(paletteColors: [.white, $0])) } ?? size
     let image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)!
@@ -703,7 +703,7 @@ struct MenuBarMenu: View {
             }
         }
         Divider()
-        Button("Open Domain Guard") { showMainWindow(openWindow) }
+        Button("Open GeoGate") { showMainWindow(openWindow) }
             .keyboardShortcut("o")
         if model.installed && !model.rules.isEmpty {
             Button("Check Health") { model.checkHealth() }
@@ -711,7 +711,7 @@ struct MenuBarMenu: View {
         Button("Settings…") { showSettingsWindow() }
             .keyboardShortcut(",")
         Divider()
-        Button("Quit Domain Guard Completely") {
+        Button("Quit GeoGate Completely") {
             AppDelegate.allowQuit = true
             NSApp.terminate(nil)
         }
@@ -721,7 +721,7 @@ struct MenuBarMenu: View {
 // MARK: - App
 
 /// Quit (⌘Q, Dock) only closes the windows: the app stays in the menu bar.
-/// Logout, restart and shutdown still quit, and so does "Quit Domain Guard Completely".
+/// Logout, restart and shutdown still quit, and so does "Quit GeoGate Completely".
 final class AppDelegate: NSObject, NSApplicationDelegate {
     static var allowQuit = false
 
@@ -758,18 +758,18 @@ struct HelpCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .help) {
-            Button("How Domain Guard Works") { openWindow(id: "info") }
+            Button("How GeoGate Works") { openWindow(id: "info") }
         }
     }
 }
 
 @main
-struct DomainGuardApp: App {
+struct GeoGateApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model = Model()
 
     var body: some Scene {
-        Window("Domain Guard", id: "main") {
+        Window("GeoGate", id: "main") {
             ContentView().environmentObject(model)
         }
         .windowResizability(.contentMinSize)
@@ -783,7 +783,7 @@ struct DomainGuardApp: App {
             Image(nsImage: menuBarIcon(model.iconState))
         }
 
-        Window("How Domain Guard Works", id: "info") {
+        Window("How GeoGate Works", id: "info") {
             InfoView()
         }
         .windowResizability(.contentSize)

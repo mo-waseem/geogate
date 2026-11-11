@@ -1,25 +1,25 @@
 #!/bin/bash
-# Domain Guard service (runs as root from launchd).
-#   domainguard.sh run                 check country, apply rules once (default)
-#   domainguard.sh watch               run on every network change (used by launchd)
-#   domainguard.sh install <username>  install the service; <username> may edit the rules
-#   domainguard.sh uninstall           remove the service and every block it added
+# GeoGate service (runs as root from launchd).
+#   geogate.sh run                 check country, apply rules once (default)
+#   geogate.sh watch               run on every network change (used by launchd)
+#   geogate.sh install <username>  install the service; <username> may edit the rules
+#   geogate.sh uninstall           remove the service and every block it added
 #
 # Rules file: one rule per line, "<domain> <CC>[,<CC>...]", e.g. "facebook.com AE".
 # The domain and all its subdomains work only while the public IP country is in the list.
 # Fails closed: if the country cannot be found, every rule blocks.
 
-DIR="${DG_DIR:-/Library/Application Support/DomainGuard}"
-HOSTS="${DG_HOSTS:-/etc/hosts}"
-RESOLVER="${DG_RESOLVER:-/etc/resolver}"
-LABEL="com.domainguard.service"
+DIR="${GG_DIR:-/Library/Application Support/GeoGate}"
+HOSTS="${GG_HOSTS:-/etc/hosts}"
+RESOLVER="${GG_RESOLVER:-/etc/resolver}"
+LABEL="com.geogate.service"
 PLIST="/Library/LaunchDaemons/$LABEL.plist"
-TAG="# domainguard"
+TAG="# geogate"
 RULES="$DIR/rules.txt"
 STATUS="$DIR/status.txt"
 
 flush_dns() {
-  [ -n "$DG_HOSTS" ] && return  # test mode
+  [ -n "$GG_HOSTS" ] && return  # test mode
   dscacheutil -flushcache 2>/dev/null
   killall -HUP mDNSResponder 2>/dev/null
 }
@@ -33,7 +33,7 @@ remove_hosts_lines() {
 
 run() {
   local loc
-  loc="${DG_LOC-$(curl -s --max-time 5 https://www.cloudflare.com/cdn-cgi/trace | sed -n 's/^loc=//p')}"
+  loc="${GG_LOC-$(curl -s --max-time 5 https://www.cloudflare.com/cdn-cgi/trace | sed -n 's/^loc=//p')}"
   [[ "$loc" =~ ^[A-Z]{2}$ ]] || loc=""
 
   # The rules file is user-writable and we run as root: accept only strict formats.
@@ -96,9 +96,9 @@ rules_mtime() { stat -f %m "$RULES" 2>/dev/null; }
 # Long-running mode used by launchd: check on every network change, when the
 # rules file changes, and every BACKUP seconds in case an event is missed.
 watch() {
-  local BACKUP="${DG_BACKUP:-60}" line last_rules last_check m
+  local BACKUP="${GG_BACKUP:-60}" line last_rules last_check m
   run; last_rules=$(rules_mtime); last_check=$SECONDS
-  ${DG_EVENTS:-network_events} | {
+  ${GG_EVENTS:-network_events} | {
     while read -r line; do
       if [ "$line" != tick ]; then
         while read -r -t 1 line; do :; done  # wait until the burst of changes settles
@@ -117,11 +117,28 @@ watch() {
   }
 }
 
+# Version 1.0 was called "Domain Guard": stop its service, keep its rules, remove its blocks.
+migrate_domain_guard() {
+  local old_dir="${GG_OLD_DIR:-/Library/Application Support/DomainGuard}"
+  local old_plist="/Library/LaunchDaemons/com.domainguard.service.plist" f tmp
+  [ -f "$old_plist" ] || [ -d "$old_dir" ] || return 0
+  launchctl bootout system/com.domainguard.service 2>/dev/null
+  rm -f "$old_plist" 2>/dev/null
+  [ -f "$old_dir/rules.txt" ] && [ ! -f "$RULES" ] && cp "$old_dir/rules.txt" "$RULES"
+  tmp=$(mktemp) && grep -v '# domainguard$' "$HOSTS" > "$tmp"; cat "$tmp" > "$HOSTS"; rm -f "$tmp"
+  for f in "$RESOLVER"/*; do
+    [ -f "$f" ] && head -1 "$f" | grep -q '^# domainguard' && rm -f "$f"
+  done
+  rm -rf "$old_dir"
+  echo "$(date '+%F %T') moved from Domain Guard"
+}
+
 install() {
   local user="$1"
   id -u "$user" >/dev/null 2>&1 || { echo "unknown user: $user" >&2; exit 1; }
   mkdir -p "$DIR" && chown root:wheel "$DIR" && chmod 755 "$DIR"
-  cp "$0" "$DIR/domainguard.sh" && chown root:wheel "$DIR/domainguard.sh" && chmod 755 "$DIR/domainguard.sh"
+  cp "$0" "$DIR/geogate.sh" && chown root:wheel "$DIR/geogate.sh" && chmod 755 "$DIR/geogate.sh"
+  migrate_domain_guard
   [ -f "$RULES" ] || printf 'facebook.com AE\n' > "$RULES"
   chown "$user" "$RULES" && chmod 644 "$RULES"
   cat > "$PLIST" <<EOF
@@ -131,11 +148,11 @@ install() {
 <dict>
   <key>Label</key><string>$LABEL</string>
   <key>ProgramArguments</key>
-  <array><string>/bin/bash</string><string>$DIR/domainguard.sh</string><string>watch</string></array>
+  <array><string>/bin/bash</string><string>$DIR/geogate.sh</string><string>watch</string></array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
-  <key>StandardOutPath</key><string>/var/log/domainguard.log</string>
-  <key>StandardErrorPath</key><string>/var/log/domainguard.log</string>
+  <key>StandardOutPath</key><string>/var/log/geogate.log</string>
+  <key>StandardErrorPath</key><string>/var/log/geogate.log</string>
 </dict>
 </plist>
 EOF
