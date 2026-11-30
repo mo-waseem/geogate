@@ -4,6 +4,33 @@ A macOS app that lets a domain (and all its subdomains) open only when your publ
 
 Example: `facebook.com` → United Arab Emirates. Facebook opens only while your VPN is on a UAE location.
 
+## Install
+
+1. Double-click `GeoGate.dmg`.
+2. Drag the **GeoGate** icon into the **Applications** folder.
+3. Open GeoGate from Applications.
+
+### If your Mac says "GeoGate can't be opened"
+
+This happens the first time, because the app is not from the App Store. It is safe.
+
+**Way 1 (no typing):**
+1. Click **Done** on the message.
+2. Open **System Settings** → **Privacy & Security**.
+3. Scroll down. Next to "GeoGate was blocked", click **Open Anyway**.
+4. Type your Mac password and click **Open**.
+
+**Way 2 (if you see "GeoGate is damaged" or there is no Open Anyway button):**
+1. Open the **Terminal** app (press `Cmd + Space`, type `Terminal`, press Enter).
+2. Copy this line, paste it into Terminal, and press **Enter**:
+   ```bash
+   sudo xattr -dr com.apple.quarantine /Applications/GeoGate.app
+   ```
+3. Type your Mac password and press **Enter**. Nothing shows while you type. That is normal.
+4. Open GeoGate again.
+
+You only need to do this once.
+
 ## How it works
 
 - A root background service (`Resources/geogate.sh`, run by launchd) asks Cloudflare (`/cdn-cgi/trace`) for your IP's country.
@@ -31,7 +58,7 @@ Needs the Xcode Command Line Tools.
 
 Output: `build/GeoGate.app` (Apple Silicon + Intel) and `build/GeoGate.dmg`.
 
-The app has an ad-hoc signature only. On another Mac, right-click the app → **Open** the first time (or allow it in System Settings → Privacy & Security). Sign and notarize with a Developer ID to remove that warning.
+The app has an ad-hoc signature only, so macOS warns the first time it opens on another Mac (see **Install** above). Sign and notarize with a Developer ID to remove that warning.
 
 To redraw the icon: `swift make_icon.swift icon.png`, then build an `.iconset` and run `iconutil -c icns` into `Resources/AppIcon.icns`.
 
